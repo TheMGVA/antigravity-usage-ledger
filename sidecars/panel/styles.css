@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --bg-page: var(--background, #0b1120);
   --bg-surface: var(--card, #131c2e);
   --bg-elevated: rgba(30, 41, 59, 0.72);
@@ -20,13 +21,70 @@
   --warn: #f59e0b;
   --danger: #ef4444;
   --shadow-card: 0 4px 16px rgba(0, 0, 0, 0.18);
+  --brand-mark-bg: rgba(15, 23, 42, 0.55);
+  --brand-mark-border: rgba(56, 189, 248, 0.32);
+  --current-card-glow: rgba(56, 189, 248, 0.12);
+  --current-card-border: rgba(125, 211, 252, 0.44);
+  --current-card-shadow: 0 4px 18px rgba(0, 0, 0, 0.22), 0 0 16px rgba(56, 189, 248, 0.14);
+  --active-login-bg: linear-gradient(135deg, rgba(56, 189, 248, 0.25), rgba(99, 102, 241, 0.22));
+  --active-login-fg: #e0f2fe;
+  --active-login-border: rgba(125, 211, 252, 0.68);
+  --active-login-shadow: 0 0 10px rgba(56, 189, 248, 0.32), inset 0 0 6px rgba(255, 255, 255, 0.08);
+  --active-dot-bg: #7dd3fc;
+  --active-dot-shadow: 0 0 6px #38bdf8;
+  --archived-bg: rgba(139, 92, 246, 0.14);
+  --archived-fg: #c4b5fd;
+  --archived-border: rgba(139, 92, 246, 0.34);
+  --project-bg: rgba(20, 184, 166, 0.13);
+  --project-fg: #5eead4;
+  --project-border: rgba(20, 184, 166, 0.32);
   --radius-lg: 14px;
   --radius: 12px;
   --radius-sm: 8px;
 }
 
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg-page: var(--background, #f5f7fb);
+  --bg-surface: var(--card, #ffffff);
+  --bg-elevated: #f1f5f9;
+  --bg-subtle: rgba(15, 23, 42, 0.045);
+  --bg-hover: rgba(15, 23, 42, 0.075);
+  --fg-primary: var(--foreground, #0f172a);
+  --fg-secondary: #475569;
+  --fg-muted: #64748b;
+  --border-subtle: var(--border, rgba(15, 23, 42, 0.1));
+  --border-strong: rgba(15, 23, 42, 0.2);
+  --accent: #0284c7;
+  --gemini: #0284c7;
+  --gemini-bg: rgba(2, 132, 199, 0.07);
+  --gemini-border: rgba(2, 132, 199, 0.24);
+  --claude: #ea580c;
+  --claude-bg: rgba(234, 88, 12, 0.07);
+  --claude-border: rgba(234, 88, 12, 0.24);
+  --shadow-card: 0 2px 10px rgba(15, 23, 42, 0.05);
+  --brand-mark-bg: rgba(2, 132, 199, 0.08);
+  --brand-mark-border: rgba(2, 132, 199, 0.25);
+  --current-card-glow: rgba(2, 132, 199, 0.08);
+  --current-card-border: rgba(2, 132, 199, 0.4);
+  --current-card-shadow: 0 3px 14px rgba(2, 132, 199, 0.13);
+  --active-login-bg: linear-gradient(135deg, rgba(2, 132, 199, 0.15), rgba(79, 70, 229, 0.12));
+  --active-login-fg: #0369a1;
+  --active-login-border: rgba(2, 132, 199, 0.5);
+  --active-login-shadow: 0 0 8px rgba(2, 132, 199, 0.18);
+  --active-dot-bg: #0284c7;
+  --active-dot-shadow: 0 0 5px rgba(2, 132, 199, 0.6);
+  --archived-bg: rgba(124, 58, 237, 0.1);
+  --archived-fg: #6d28d9;
+  --archived-border: rgba(124, 58, 237, 0.28);
+  --project-bg: rgba(13, 148, 136, 0.1);
+  --project-fg: #0f766e;
+  --project-border: rgba(13, 148, 136, 0.28);
+}
+
 @media (prefers-color-scheme: light) {
-  :root {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
     --bg-page: var(--background, #f5f7fb);
     --bg-surface: var(--card, #ffffff);
     --bg-elevated: #f1f5f9;
@@ -45,6 +103,23 @@
     --claude-bg: rgba(234, 88, 12, 0.07);
     --claude-border: rgba(234, 88, 12, 0.24);
     --shadow-card: 0 2px 10px rgba(15, 23, 42, 0.05);
+    --brand-mark-bg: rgba(2, 132, 199, 0.08);
+    --brand-mark-border: rgba(2, 132, 199, 0.25);
+    --current-card-glow: rgba(2, 132, 199, 0.08);
+    --current-card-border: rgba(2, 132, 199, 0.4);
+    --current-card-shadow: 0 3px 14px rgba(2, 132, 199, 0.13);
+    --active-login-bg: linear-gradient(135deg, rgba(2, 132, 199, 0.15), rgba(79, 70, 229, 0.12));
+    --active-login-fg: #0369a1;
+    --active-login-border: rgba(2, 132, 199, 0.5);
+    --active-login-shadow: 0 0 8px rgba(2, 132, 199, 0.18);
+    --active-dot-bg: #0284c7;
+    --active-dot-shadow: 0 0 5px rgba(2, 132, 199, 0.6);
+    --archived-bg: rgba(124, 58, 237, 0.1);
+    --archived-fg: #6d28d9;
+    --archived-border: rgba(124, 58, 237, 0.28);
+    --project-bg: rgba(13, 148, 136, 0.1);
+    --project-fg: #0f766e;
+    --project-border: rgba(13, 148, 136, 0.28);
   }
 }
 
@@ -55,9 +130,9 @@
 html, body {
   margin: 0;
   padding: 0;
-  background: var(--bg-page);
-  color: var(--fg-primary);
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+  background: var(--bg-page) !important;
+  color: var(--fg-primary) !important;
+  font-family: var(--font-sans, var(--font-family, -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", system-ui, sans-serif)) !important;
   font-size: 13.5px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
@@ -67,6 +142,7 @@ html, body {
   max-width: 880px;
   margin: 0 auto;
   padding: 0 14px 36px;
+  color: var(--fg-primary);
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -101,19 +177,12 @@ html, body {
   width: 28px;
   height: 28px;
   border-radius: 8px;
-  background: rgba(15, 23, 42, 0.55);
-  border: 1px solid rgba(56, 189, 248, 0.32);
+  background: var(--brand-mark-bg);
+  border: 1px solid var(--brand-mark-border);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-}
-
-@media (prefers-color-scheme: light) {
-  .brand-mark {
-    background: rgba(2, 132, 199, 0.08);
-    border-color: rgba(2, 132, 199, 0.25);
-  }
 }
 
 .brand-text-col {
@@ -792,20 +861,10 @@ html, body {
 
 .source-card.current-account {
   background:
-    radial-gradient(115% 95% at 0% 0%, rgba(56, 189, 248, 0.12), transparent 62%),
+    radial-gradient(115% 95% at 0% 0%, var(--current-card-glow), transparent 62%),
     var(--bg-surface);
-  border-color: rgba(125, 211, 252, 0.44);
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22), 0 0 16px rgba(56, 189, 248, 0.14);
-}
-
-@media (prefers-color-scheme: light) {
-  .source-card.current-account {
-    background:
-      radial-gradient(115% 95% at 0% 0%, rgba(2, 132, 199, 0.08), transparent 62%),
-      var(--bg-surface);
-    border-color: rgba(2, 132, 199, 0.4);
-    box-shadow: 0 3px 14px rgba(2, 132, 199, 0.13);
-  }
+  border-color: var(--current-card-border);
+  box-shadow: var(--current-card-shadow);
 }
 
 .source-card.excluded {
@@ -1022,10 +1081,10 @@ html, body {
   align-items: center;
   gap: 4.5px;
   padding: 1.5px 8px;
-  background: linear-gradient(135deg, rgba(56, 189, 248, 0.25), rgba(99, 102, 241, 0.22));
-  color: #e0f2fe;
-  border: 1px solid rgba(125, 211, 252, 0.68);
-  box-shadow: 0 0 10px rgba(56, 189, 248, 0.32), inset 0 0 6px rgba(255, 255, 255, 0.08);
+  background: var(--active-login-bg);
+  color: var(--active-login-fg);
+  border: 1px solid var(--active-login-border);
+  box-shadow: var(--active-login-shadow);
   font-weight: 650;
 }
 
@@ -1033,22 +1092,9 @@ html, body {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #7dd3fc;
-  box-shadow: 0 0 6px #38bdf8;
+  background: var(--active-dot-bg);
+  box-shadow: var(--active-dot-shadow);
   display: inline-block;
-}
-
-@media (prefers-color-scheme: light) {
-  .tag-active-login {
-    background: linear-gradient(135deg, rgba(2, 132, 199, 0.15), rgba(79, 70, 229, 0.12));
-    color: #0369a1;
-    border-color: rgba(2, 132, 199, 0.5);
-    box-shadow: 0 0 8px rgba(2, 132, 199, 0.18);
-  }
-  .tag-active-dot {
-    background: #0284c7;
-    box-shadow: 0 0 5px rgba(2, 132, 199, 0.6);
-  }
 }
 
 .tag-mixed {
@@ -1064,15 +1110,15 @@ html, body {
 }
 
 .tag-archived {
-  background: rgba(139, 92, 246, 0.14);
-  color: #c4b5fd;
-  border-color: rgba(139, 92, 246, 0.34);
+  background: var(--archived-bg);
+  color: var(--archived-fg);
+  border-color: var(--archived-border);
 }
 
 .tag-project {
-  background: rgba(20, 184, 166, 0.13);
-  color: #5eead4;
-  border-color: rgba(20, 184, 166, 0.32);
+  background: var(--project-bg);
+  color: var(--project-fg);
+  border-color: var(--project-border);
   cursor: pointer;
 }
 
@@ -1080,19 +1126,6 @@ html, body {
   background: var(--bg-subtle);
   color: var(--fg-secondary);
   border-color: var(--border-subtle);
-}
-
-@media (prefers-color-scheme: light) {
-  .tag-archived {
-    background: rgba(124, 58, 237, 0.1);
-    color: #6d28d9;
-    border-color: rgba(124, 58, 237, 0.28);
-  }
-  .tag-project {
-    background: rgba(13, 148, 136, 0.1);
-    color: #0f766e;
-    border-color: rgba(13, 148, 136, 0.28);
-  }
 }
 
 /* Expanded Model Table inside Source Card */
@@ -1491,6 +1524,27 @@ html, body {
   background: var(--bg-surface);
   border: 1px dashed var(--border-subtle);
   border-radius: var(--radius);
+}
+
+.sort-select option,
+.field select option {
+  background: var(--bg-surface);
+  color: var(--fg-primary);
+}
+
+@keyframes ul-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.refresh-icon {
+  display: inline-block;
+  line-height: 1;
+}
+
+.refresh-icon.is-spinning {
+  animation: ul-spin 0.65s linear infinite;
 }
 
 .toast {

@@ -71,9 +71,22 @@ async function readAsset(name) {
 async function renderIndexHtml() {
   const raw = await readAsset('index.html');
   const v = computeUiVersion();
-  return raw
+  let html = raw
     .replace('href="/styles.css"', `href="/styles.css?v=${v}"`)
     .replace('src="/app.js"', `src="/app.js?v=${v}"`);
+  try {
+    const engine = await getEngine();
+    const snap = engine.loadHostThemeSnapshot?.() || null;
+    const css = snap ? (engine.buildHostThemeFallbackCss?.(snap) || '') : '';
+    if (snap?.colorScheme === 'dark' || snap?.colorScheme === 'light') {
+      html = html.replace('<html lang="zh-CN">', `<html lang="zh-CN" data-theme="${snap.colorScheme}">`);
+    }
+    const styleTag = `  <style id="ul-host-theme-fallback">${css}</style>\n`;
+    if (html.includes('<link rel="stylesheet"')) {
+      html = html.replace(/(?=[ \t]*<link rel="stylesheet")/, styleTag);
+    }
+  } catch {}
+  return html;
 }
 
 async function handleGetLedger(data = {}) {

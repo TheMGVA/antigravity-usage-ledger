@@ -22,6 +22,33 @@
     { value: 'calls', label: '调用次数' },
   ];
 
+  const HOST_THEME_STORAGE_KEY = 'ul_host_theme_v1';
+  const HOST_THEME_FALLBACK_STYLE_ID = 'ul-host-theme-fallback';
+  const HOST_THEME_CSS_VARS = [
+    '--background',
+    '--card',
+    '--foreground',
+    '--muted-foreground',
+    '--border',
+    '--card-border',
+    '--primary',
+    '--primary-foreground',
+    '--secondary',
+    '--secondary-foreground',
+    '--muted',
+    '--accent',
+    '--accent-foreground',
+    '--destructive',
+    '--error',
+    '--ring',
+    '--font-sans',
+    '--font-mono',
+    '--font-family',
+    '--editor-font-family',
+  ];
+  const HOST_THEME_VAR_SET = new Set(HOST_THEME_CSS_VARS);
+  const UNSAFE_CSS_VALUE_RE = /[\r\n;{}<>\\]|url\s*\(|expression\s*\(|@import/i;
+
   const state = {
     tab: 'dashboard', // 'dashboard' | 'rules'
     range: 'all',
@@ -42,6 +69,7 @@
     showUpdatePanel: false,
     checkingUpdate: false,
     installingUpdate: false,
+    manualRefreshing: false,
     prefsHydrated: false,
     editingSourceId: null,
     editingRuleId: null,
@@ -65,6 +93,393 @@
     }
     return window.fetch(url, opts);
   };
+
+  function sanitizeCssVarValue(raw) {
+    if (typeof raw !== 'string') return '';
+    const clean = raw.trim();
+    if (!clean || clean.length > 220) return '';
+    if (UNSAFE_CSS_VALUE_RE.test(clean)) return '';
+    return clean;
+  }
+
+  function hslToRgb01(hDeg, s01, l01) {
+    const h = (((hDeg % 360) + 360) % 360) / 360;
+    if (s01 === 0) return [l01, l01, l01];
+    const q = l01 < 0.5 ? l01 * (1 + s01) : l01 + s01 - l01 * s01;
+    const p = 2 * l01 - q;
+    const hue2rgb = (t) => {
+      let tt = t;
+      if (tt < 0) tt += 1;
+      if (tt > 1) tt -= 1;
+      if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+      if (tt < 1 / 2) return q;
+      if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+      return p;
+    };
+    return [hue2rgb(h + 1 / 3), hue2rgb(h), hue2rgb(h - 1 / 3)];
+  }
+
+  function computeColorLuminance(rawColor) {
+    const s = String(rawColor || '').trim().toLowerCase();
+    if (!s) return null;
+
+    const hexMatch = s.match(/^#([0-9a-f]{3,8})$/i);
+    if (hexMatch) {
+      const hex = hexMatch[1];
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      if (hex.length === 3 || hex.length === 4) {
+        r = parseInt(hex[0] + hex[0], 16) / 255;
+        g = parseInt(hex[1] + hex[1], 16) / 255;
+        b = parseInt(hex[2] + hex[2], 16) / 255;
+      } else if (hex.length === 6 || hex.length === 8) {
+        r = parseInt(hex.slice(0, 2), 16) / 255;
+        g = parseInt(hex.slice(2, 4), 16) / 255;
+        b = parseInt(hex.slice(4, 6), 16) / 255;
+      } else {
+        return null;
+      }
+      return 0.299 * r + 0.587 * g + 0.114 * b;
+    }
+
+    const rgbMatch = s.match(/^rgba?\(\s*([^)]+)\s*\)$/);
+    if (rgbMatch) {
+      const body = rgbMatch[1].split('/')[0].trim();
+      const parts = body.split(/[\s,]+/).filter(Boolean);
+      if (parts.length >= 3) {
+        const to01 = (tok) => (tok.endsWith('%') ? parseFloat(tok) / 100 : parseFloat(tok) / 255);
+        const r = to01(parts[0]);
+        const g = to01(parts[1]);
+        const b = to01(parts[2]);
+        if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) {
+          return 0.299 * r + 0.587 * g + 0.114 * b;
+        }
+      }
+    }
+
+    const hslMatch = s.match(/^hsla?\(\s*([^)]+)\s*\)$/);
+    if (hslMatch) {
+      const body = hslMatch[1].split('/')[0].trim();
+      const parts = body.split(/[\s,]+/).filter(Boolean);
+      if (parts.length >= 3) {
+        let h = parseFloat(parts[0]);
+        if (parts[0].endsWith('turn')) h *= 360;
+        else if (parts[0].endsWith('rad')) h *= 180 / Math.PI;
+        const sat = parseFloat(parts[1]) / 100;
+        const lig = parseFloat(parts[2]) / 100;
+        if (Number.isFinite(h) && Number.isFinite(sat) && Number.isFinite(lig)) {
+          const [r, g, b] = hslToRgb01(h, Math.max(0, Math.min(1, sat)), Math.max(0, Math.min(1, lig)));
+          return 0.299 * r + 0.587 * g + 0.114 * b;
+        }
+      }
+    }
+
+    const okMatch = s.match(/^okl(?:ch|ab)\(\s*([^)]+)\s*\)$/);
+    if (okMatch) {
+      const first = okMatch[1].split('/')[0].trim().split(/[\s,]+/)[0] || '';
+      const rawL = parseFloat(first);
+      if (Number.isFinite(rawL)) {
+        return first.endsWith('%') ? rawL / 100 : rawL;
+      }
+    }
+
+    const srgbMatch = s.match(/^color\(\s*srgb\s+([^\s/)]+)\s+([^\s/)]+)\s+([^\s/)]+)/);
+    if (srgbMatch) {
+      const r = parseFloat(srgbMatch[1]);
+      const g = parseFloat(srgbMatch[2]);
+      const b = parseFloat(srgbMatch[3]);
+      if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) {
+        return 0.299 * r + 0.587 * g + 0.114 * b;
+      }
+    }
+
+    if (typeof document !== 'undefined' && document.documentElement && typeof window?.getComputedStyle === 'function') {
+      let probe = null;
+      try {
+        probe = document.createElement('span');
+        probe.style.cssText = `position:absolute;visibility:hidden;pointer-events:none;color:${s}`;
+        document.documentElement.appendChild(probe);
+        const resolved = String(window.getComputedStyle(probe)?.color || '').trim().toLowerCase();
+        probe.remove();
+        probe = null;
+        if (resolved && resolved !== s) {
+          return computeColorLuminance(resolved);
+        }
+      } catch {
+        try { probe?.remove?.(); } catch {}
+      }
+    }
+    return null;
+  }
+
+  function inferHostThemePolarity(vars) {
+    if (!vars || typeof vars !== 'object') return '';
+    for (const bgKey of ['--background', '--card']) {
+      if (vars[bgKey]) {
+        const lum = computeColorLuminance(vars[bgKey]);
+        if (lum !== null && Number.isFinite(lum)) {
+          return lum > 0.53 ? 'light' : 'dark';
+        }
+      }
+    }
+    if (vars['--foreground']) {
+      const fgLum = computeColorLuminance(vars['--foreground']);
+      if (fgLum !== null && Number.isFinite(fgLum)) {
+        return fgLum < 0.47 ? 'light' : 'dark';
+      }
+    }
+    return '';
+  }
+
+  let activeHostThemeSnapshot = null;
+  let lastSavedBackendThemeSig = '';
+  let saveHostThemeTimer = null;
+
+  function buildThemeSig(snap) {
+    if (!snap || typeof snap !== 'object') return '';
+    const parts = [];
+    for (const k of HOST_THEME_CSS_VARS) {
+      if (snap.vars?.[k]) parts.push(`${k}=${snap.vars[k]}`);
+    }
+    return `${snap.colorScheme || ''}|${parts.join(';')}`;
+  }
+
+  function buildFallbackStyleCss(snap) {
+    if (!snap || !snap.vars) return '';
+    const decls = [];
+    if (snap.colorScheme === 'dark' || snap.colorScheme === 'light') {
+      decls.push(`color-scheme:${snap.colorScheme}`);
+    }
+    let hasVar = false;
+    for (const k of HOST_THEME_CSS_VARS) {
+      if (snap.vars[k]) {
+        decls.push(`${k}:${snap.vars[k]}`);
+        hasVar = true;
+      }
+    }
+    if (!hasVar && !decls.length) return '';
+    return `:root{${decls.join(';')}}`;
+  }
+
+  function ensureFallbackStyleEl() {
+    let el = document.getElementById(HOST_THEME_FALLBACK_STYLE_ID);
+    if (!el && document.head) {
+      el = document.createElement('style');
+      el.id = HOST_THEME_FALLBACK_STYLE_ID;
+      const firstLink = document.head.querySelector('link[rel="stylesheet"]');
+      if (firstLink) {
+        document.head.insertBefore(el, firstLink);
+      } else {
+        document.head.appendChild(el);
+      }
+    }
+    return el;
+  }
+
+  function readStoredThemeSnapshot() {
+    for (const storeName of ['sessionStorage', 'localStorage']) {
+      try {
+        const raw = window[storeName]?.getItem(HOST_THEME_STORAGE_KEY);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && parsed.vars && typeof parsed.vars === 'object') {
+          const vars = {};
+          for (const [k, v] of Object.entries(parsed.vars)) {
+            if (!HOST_THEME_VAR_SET.has(k)) continue;
+            const safe = sanitizeCssVarValue(v);
+            if (safe) vars[k] = safe;
+          }
+          const colorScheme =
+            parsed.colorScheme === 'dark' || parsed.colorScheme === 'light'
+              ? parsed.colorScheme
+              : inferHostThemePolarity(vars);
+          if (Object.keys(vars).length > 0 || colorScheme) {
+            return { colorScheme, vars, updatedAtMs: Number(parsed.updatedAtMs) || Date.now() };
+          }
+        }
+      } catch {}
+    }
+    return null;
+  }
+
+  function parseServerFallbackStyleSnapshot() {
+    const el = document.getElementById(HOST_THEME_FALLBACK_STYLE_ID);
+    const txt = String(el?.textContent || '').trim();
+    if (!txt) return null;
+    const inner = txt.match(/:root\s*\{([\s\S]*?)\}/);
+    if (!inner) return null;
+    const vars = {};
+    let scheme = '';
+    for (const chunk of inner[1].split(';')) {
+      const idx = chunk.indexOf(':');
+      if (idx <= 0) continue;
+      const k = chunk.slice(0, idx).trim();
+      const v = sanitizeCssVarValue(chunk.slice(idx + 1));
+      if (!v) continue;
+      if (k === 'color-scheme' && (v === 'dark' || v === 'light')) {
+        scheme = v;
+      } else if (HOST_THEME_VAR_SET.has(k)) {
+        vars[k] = v;
+      }
+    }
+    const colorScheme = scheme || inferHostThemePolarity(vars);
+    if (!Object.keys(vars).length && !colorScheme) return null;
+    return { colorScheme, vars, updatedAtMs: Date.now() };
+  }
+
+  function writeStoredThemeSnapshot(snap) {
+    if (!snap) return;
+    const serialized = JSON.stringify(snap);
+    for (const storeName of ['sessionStorage', 'localStorage']) {
+      try {
+        window[storeName]?.setItem(HOST_THEME_STORAGE_KEY, serialized);
+      } catch {}
+    }
+  }
+
+  function queueBackendThemePersist(snap) {
+    if (!snap) return;
+    const sig = buildThemeSig(snap);
+    if (!sig || sig === lastSavedBackendThemeSig) return;
+    if (saveHostThemeTimer) clearTimeout(saveHostThemeTimer);
+    saveHostThemeTimer = setTimeout(async () => {
+      try {
+        const res = await apiFetch('/api/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'save_host_theme', themeSnapshot: snap }),
+        });
+        if (res.ok) {
+          lastSavedBackendThemeSig = sig;
+        }
+      } catch {}
+    }, 180);
+  }
+
+  function neutralizePreloadBodyInlineStyles() {
+    if (!document.body) return;
+    document.body.style.background = 'var(--bg-page)';
+    document.body.style.color = 'var(--fg-primary)';
+  }
+
+  function applyHostThemeSnapshot(snap, { persistStorage = true, persistBackend = false } = {}) {
+    neutralizePreloadBodyInlineStyles();
+    if (!snap) return;
+    activeHostThemeSnapshot = snap;
+    const styleEl = ensureFallbackStyleEl();
+    const css = buildFallbackStyleCss(snap);
+    if (styleEl && styleEl.textContent !== css) {
+      styleEl.textContent = css;
+    }
+    if (snap.colorScheme === 'dark' || snap.colorScheme === 'light') {
+      if (document.documentElement.getAttribute('data-theme') !== snap.colorScheme) {
+        document.documentElement.setAttribute('data-theme', snap.colorScheme);
+      }
+    }
+    if (persistStorage) {
+      writeStoredThemeSnapshot(snap);
+    }
+    if (persistBackend) {
+      queueBackendThemePersist(snap);
+    }
+  }
+
+  function readInlineRootHostVars() {
+    const style = document.documentElement?.style;
+    if (!style || typeof style.getPropertyValue !== 'function') return null;
+    const vars = {};
+    let count = 0;
+    for (const k of HOST_THEME_CSS_VARS) {
+      const val = sanitizeCssVarValue(style.getPropertyValue(k));
+      if (val) {
+        vars[k] = val;
+        count += 1;
+      }
+    }
+    return count > 0 ? vars : null;
+  }
+
+  function syncFromLiveHostVars(rawVarsObj = null) {
+    const sourceVars = {};
+    const inlineVars = readInlineRootHostVars();
+    if (inlineVars) Object.assign(sourceVars, inlineVars);
+    if (rawVarsObj && typeof rawVarsObj === 'object') {
+      for (const [k, v] of Object.entries(rawVarsObj)) {
+        if (!HOST_THEME_VAR_SET.has(k)) continue;
+        const safe = sanitizeCssVarValue(v);
+        if (safe) sourceVars[k] = safe;
+      }
+    }
+    if (Object.keys(sourceVars).length === 0) return false;
+    const colorScheme = inferHostThemePolarity(sourceVars) || activeHostThemeSnapshot?.colorScheme || '';
+    const nextSnap = {
+      colorScheme,
+      vars: sourceVars,
+      updatedAtMs: Date.now(),
+    };
+    applyHostThemeSnapshot(nextSnap, { persistStorage: true, persistBackend: true });
+    return true;
+  }
+
+  function flushThemeBeforeReload() {
+    if (!syncFromLiveHostVars() && activeHostThemeSnapshot) {
+      writeStoredThemeSnapshot(activeHostThemeSnapshot);
+    }
+  }
+
+  function initHostThemeManager() {
+    neutralizePreloadBodyInlineStyles();
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', neutralizePreloadBodyInlineStyles);
+    }
+
+    const serverSnap = parseServerFallbackStyleSnapshot();
+    if (serverSnap) {
+      lastSavedBackendThemeSig = buildThemeSig(serverSnap);
+    }
+
+    if (!syncFromLiveHostVars()) {
+      const stored = readStoredThemeSnapshot();
+      const chosen = stored || serverSnap;
+      if (chosen) {
+        applyHostThemeSnapshot(chosen, {
+          persistStorage: true,
+          persistBackend: Boolean(stored && buildThemeSig(stored) !== lastSavedBackendThemeSig),
+        });
+      } else if (!document.documentElement.getAttribute('data-theme')) {
+        const osLight = Boolean(window.matchMedia?.('(prefers-color-scheme: light)')?.matches);
+        document.documentElement.setAttribute('data-theme', osLight ? 'light' : 'dark');
+      }
+    }
+
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'theme-change') {
+        const cssVars = event.data?.payload?.cssVariables;
+        if (cssVars && typeof cssVars === 'object') {
+          syncFromLiveHostVars(cssVars);
+        }
+      }
+    });
+
+    if (typeof MutationObserver === 'function' && document.documentElement) {
+      const obs = new MutationObserver(() => {
+        syncFromLiveHostVars();
+      });
+      obs.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+    }
+
+    const mql = window.matchMedia?.('(prefers-color-scheme: light)');
+    if (mql && typeof mql.addEventListener === 'function') {
+      mql.addEventListener('change', (ev) => {
+        if (!activeHostThemeSnapshot) {
+          document.documentElement.setAttribute('data-theme', ev.matches ? 'light' : 'dark');
+        }
+      });
+    }
+  }
+
+  initHostThemeManager();
 
   function showToast(msg) {
     state.toastMsg = msg;
@@ -262,6 +677,7 @@
       if (json.pluginVersion) {
         if (state.bootPluginVersion && state.bootPluginVersion !== json.pluginVersion) {
           showToast(`已自动更新至 v${json.pluginVersion}，正在刷新…`);
+          flushThemeBeforeReload();
           setTimeout(() => window.location.reload(), 400);
           return;
         }
@@ -269,6 +685,7 @@
       }
       if (json.uiVersion) {
         if (state.bootUiVersion && state.bootUiVersion !== json.uiVersion) {
+          flushThemeBeforeReload();
           window.location.reload();
           return;
         }
@@ -1528,7 +1945,7 @@
               <button class="seg-tab ${state.tab === 'rules' ? 'active' : ''}" data-action="switch-tab" data-tab="rules">时段拆分</button>
             </div>
             <button class="btn" data-action="export-md" title="复制 Markdown 对账单">导出</button>
-            <button class="btn" data-action="reload-page" title="同步最新数据并刷新页面">↻</button>
+            <button class="btn" data-action="reload-page" ${state.manualRefreshing ? 'disabled' : ''} title="原地同步最新账单数据"><span class="refresh-icon ${state.manualRefreshing ? 'is-spinning' : ''}">↻</span></button>
           </div>
         </div>
         ${renderUpdatePanel(d)}
@@ -1741,6 +2158,7 @@
           return;
         }
         showToast(out.message || `✓ 已更新至 v${out.currentVersion}，正在重启面板…`);
+        flushThemeBeforeReload();
         setTimeout(() => {
           window.location.reload();
         }, 550);
@@ -1753,10 +2171,16 @@
     }
 
     if (action === 'reload-page') {
+      if (state.manualRefreshing) return;
+      state.manualRefreshing = true;
+      render();
       try {
-        await apiFetch('/api/ledger?range=all&force=1');
-      } catch {}
-      window.location.reload();
+        await loadLedger({ force: true, allowRenderWhileEditing: true });
+        showToast(state.error ? `刷新失败: ${state.error}` : '已同步最新用量数据');
+      } finally {
+        state.manualRefreshing = false;
+        render();
+      }
       return;
     }
 

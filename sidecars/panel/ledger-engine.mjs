@@ -153,6 +153,115 @@ function resolveOwnDataDir(geminiBase) {
 export const GEMINI_BASE_DIR = resolveGeminiBaseDir();
 export const OWN_DATA_DIR = resolveOwnDataDir(GEMINI_BASE_DIR);
 export const OWN_CONFIG_FILE = join(OWN_DATA_DIR, 'ledger_config.json');
+export const OWN_THEME_CACHE_FILE = join(OWN_DATA_DIR, 'host_theme_cache.json');
+
+export const HOST_THEME_CSS_VARS = Object.freeze([
+  '--background',
+  '--card',
+  '--foreground',
+  '--muted-foreground',
+  '--border',
+  '--card-border',
+  '--primary',
+  '--primary-foreground',
+  '--secondary',
+  '--secondary-foreground',
+  '--muted',
+  '--accent',
+  '--accent-foreground',
+  '--destructive',
+  '--error',
+  '--ring',
+  '--font-sans',
+  '--font-mono',
+  '--font-family',
+  '--editor-font-family',
+]);
+const HOST_THEME_VAR_SET = new Set(HOST_THEME_CSS_VARS);
+const UNSAFE_CSS_VALUE_RE = /[\r\n;{}<>\\]|url\s*\(|expression\s*\(|@import/i;
+
+export function sanitizeHostThemeCssValue(raw) {
+  if (typeof raw !== 'string') return '';
+  const clean = raw.trim();
+  if (!clean || clean.length > 220) return '';
+  if (UNSAFE_CSS_VALUE_RE.test(clean)) return '';
+  return clean;
+}
+
+export function normalizeHostThemeSnapshot(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const rawScheme = String(raw.colorScheme || '').trim().toLowerCase();
+  const colorScheme = rawScheme === 'dark' || rawScheme === 'light' ? rawScheme : '';
+  const rawVars = raw.vars && typeof raw.vars === 'object' && !Array.isArray(raw.vars) ? raw.vars : null;
+  const vars = {};
+  if (rawVars) {
+    for (const [k, v] of Object.entries(rawVars)) {
+      if (!HOST_THEME_VAR_SET.has(k)) continue;
+      const safe = sanitizeHostThemeCssValue(v);
+      if (safe) vars[k] = safe;
+    }
+  }
+  const hasCoreColor = Boolean(vars['--background'] || vars['--card'] || vars['--foreground']);
+  if (!hasCoreColor && !colorScheme) return null;
+  const rawUpdated = Number(raw.updatedAtMs);
+  return {
+    colorScheme,
+    vars,
+    updatedAtMs: Number.isFinite(rawUpdated) && rawUpdated > 0 ? Math.floor(rawUpdated) : Date.now(),
+  };
+}
+
+function getHostThemeSignature(snap) {
+  if (!snap) return '';
+  const parts = [];
+  for (const k of HOST_THEME_CSS_VARS) {
+    if (snap.vars?.[k]) parts.push(`${k}=${snap.vars[k]}`);
+  }
+  return `${snap.colorScheme || ''}|${parts.join(';')}`;
+}
+
+let hostThemeMemo = undefined;
+
+export function loadHostThemeSnapshot() {
+  if (hostThemeMemo !== undefined) return hostThemeMemo;
+  const loaded = loadJsonSafe(OWN_THEME_CACHE_FILE, null);
+  hostThemeMemo = normalizeHostThemeSnapshot(loaded);
+  return hostThemeMemo;
+}
+
+export function saveHostThemeSnapshot(raw) {
+  const norm = normalizeHostThemeSnapshot(raw);
+  if (!norm) return loadHostThemeSnapshot();
+  const prev = loadHostThemeSnapshot();
+  if (prev && getHostThemeSignature(prev) === getHostThemeSignature(norm)) {
+    return prev;
+  }
+  hostThemeMemo = norm;
+  try {
+    mkdirSync(dirname(OWN_THEME_CACHE_FILE), { recursive: true });
+    writeFileSync(OWN_THEME_CACHE_FILE, JSON.stringify(norm, null, 2), 'utf8');
+  } catch {}
+  return norm;
+}
+
+export function buildHostThemeFallbackCss(snapshot) {
+  const norm = normalizeHostThemeSnapshot(snapshot);
+  if (!norm) return '';
+  const decls = [];
+  if (norm.colorScheme === 'dark' || norm.colorScheme === 'light') {
+    decls.push(`color-scheme:${norm.colorScheme}`);
+  }
+  let hasVar = false;
+  for (const key of HOST_THEME_CSS_VARS) {
+    const val = norm.vars[key];
+    if (val) {
+      decls.push(`${key}:${val}`);
+      hasVar = true;
+    }
+  }
+  if (!hasVar && !decls.length) return '';
+  return `:root{${decls.join(';')}}`;
+}
 
 const CONVERSATIONS_DIRS = [
   join(GEMINI_BASE_DIR, 'antigravity', 'conversations'),
@@ -459,6 +568,11 @@ export function mutateLedgerConfig(data = {}) {
     const nextOverrides = current.timeOverrides.filter((r) => r.id !== ruleId);
     const saved = saveLedgerConfig({ ...current, timeOverrides: nextOverrides });
     return { ok: true, config: saved };
+  }
+
+  if (action === 'save_host_theme') {
+    const saved = saveHostThemeSnapshot(data?.themeSnapshot || data);
+    return { ok: true, themeSnapshot: saved };
   }
 
   if (action === 'check_update') {
